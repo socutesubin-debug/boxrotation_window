@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dirty Window Cleaning</title>
+
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      cursor: none;
+      font-family: Arial, sans-serif;
+      background: #ddd;
+    }
+
+    .window {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    .clean-view {
+      position: absolute;
+      inset: 0;
+      background: url("img/clean.png") center / cover no-repeat;
+      z-index: 1;
+    }
+
+    #dirtyCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .glass-light {
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      background:
+        linear-gradient(
+          120deg,
+          rgba(255,255,255,0.28) 0%,
+          transparent 25%,
+          transparent 70%,
+          rgba(255,255,255,0.16) 100%
+        );
+      pointer-events: none;
+    }
+
+    .cursor {
+      position: fixed;
+      width: 200px;
+      height: 200px;
+      background: url("img/cloth.png") center / contain no-repeat;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 150;
+      opacity: 1;
+    }
+
+    .text {
+      position: fixed;
+      left: 50%;
+      top: 40px;
+      transform: translateX(-50%);
+      z-index: 20;
+      padding: 12px 22px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.35);
+      color: white;
+      font-size: 15px;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+
+    .text.active {
+      opacity: 1;
+    }
+
+    .progress-text {
+      position: fixed;
+      left: 32px;
+      top: 32px;
+      z-index: 30;
+
+      padding: 10px 16px;
+      border-radius: 999px;
+
+      background: rgba(0, 0, 0, 0.35);
+      color: white;
+
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+
+    .progress-text.active {
+      opacity: 1;
+    }
+
+    .control-box {
+      position: fixed;
+      left: 50%;
+      bottom: 40px;
+      transform: translateX(-50%);
+      z-index: 30;
+
+      display: flex;
+      align-items: center;
+      gap: 12px;
+
+      padding: 10px 18px;
+      border-radius: 999px;
+
+      background: rgba(0, 0, 0, 0.35);
+      color: white;
+
+      font-size: 14px;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+
+    .control-box.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .control-box label {
+      white-space: nowrap;
+    }
+
+    .control-box input {
+      width: 180px;
+      cursor: pointer;
+    }
+
+    .brush-preview {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+
+      width: 160px;
+      height: 160px;
+      border-radius: 50%;
+
+      border: 2px solid rgba(255, 255, 255, 0.9);
+      background: rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(2px);
+      -webkit-backdrop-filter: blur(2px);
+
+      pointer-events: none;
+      z-index: 25;
+
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+
+    .brush-preview.show {
+      opacity: 1;
+    }
+
+    .intro {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+
+      background: rgba(20, 20, 20, 0.45);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+
+      color: white;
+      text-align: center;
+      transition: opacity 0.5s ease, visibility 0.5s ease;
+    }
+
+    .intro.hide {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .intro h1 {
+      font-size: 52px;
+      font-weight: 700;
+      letter-spacing: -1.5px;
+      margin-bottom: 16px;
+    }
+
+    .intro p {
+      font-size: 17px;
+      line-height: 1.6;
+      opacity: 0.85;
+      margin-bottom: 32px;
+    }
+
+    .start-btn {
+      border: none;
+      padding: 14px 34px;
+      border-radius: 999px;
+
+      background: rgba(255, 255, 255, 0.9);
+      color: #222;
+
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+
+      transition: transform 0.25s ease, background 0.25s ease;
+    }
+
+    .start-btn:hover {
+      transform: translateY(-3px);
+      background: white;
+    }
+
+    .clear-message {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+
+      display: flex;
+      justify-content: center;
+      align-items: center;
+
+      color: white;
+      font-size: 96px;
+      font-weight: 800;
+      letter-spacing: 4px;
+      text-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.6s ease, visibility 0.6s ease;
+    }
+
+    .clear-message.show {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .album-result {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+
+      display: flex;
+      justify-content: center;
+      align-items: center;
+
+      background: rgba(255, 255, 255, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+
+      transition: opacity 0.8s ease, visibility 0.8s ease;
+    }
+
+    .album-result.show {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+    }
+
+    .photo-card {
+      width: 520px;
+      height: 680px;
+      padding: 34px 34px 40px;
+
+      background: #f9f9f6;
+      box-shadow:
+        0 30px 80px rgba(0, 0, 0, 0.25),
+        inset 0 0 0 1px rgba(0, 0, 0, 0.06);
+
+      transform: rotate(-2deg) translateY(30px) scale(0.96);
+      opacity: 0;
+
+      transition:
+        transform 0.9s cubic-bezier(0.16, 1, 0.3, 1),
+        opacity 0.9s ease;
+    }
+
+    .album-result.show .photo-card {
+      transform: rotate(-2deg) translateY(0) scale(1);
+      opacity: 1;
+    }
+
+    .photo-image {
+      width: 100%;
+      height: 440px;
+      background: url("img/clean.png") center / cover no-repeat;
+    }
+
+    .photo-caption {
+      margin-top: 34px;
+      text-align: center;
+      font-size: 34px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      color: #111;
+    }
+
+    .photo-sub {
+      margin-top: 8px;
+      text-align: center;
+      font-size: 14px;
+      color: #666;
+      letter-spacing: 0.5px;
+    }
+
+    .retry-btn {
+      display: block;
+      margin: 22px auto 0;
+
+      border: none;
+      padding: 12px 28px;
+      border-radius: 999px;
+
+      background: #111;
+      color: white;
+
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+
+      transition: transform 0.25s ease, background 0.25s ease;
+    }
+
+    .retry-btn:hover {
+      transform: translateY(-2px);
+      background: #333;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="window">
+    <div class="clean-view"></div>
+    <canvas id="dirtyCanvas"></canvas>
+    <div class="glass-light"></div>
+  </div>
+
+  <div class="cursor" id="cursor"></div>
+
+  <div class="text" id="guideText">마우스를 움직여 창문을 닦아보세요</div>
+  <div class="progress-text" id="progressText">0% CLEANED</div>
+
+  <div class="control-box" id="controlBox">
+    <label for="brushSize">닦는 범위</label>
+    <input type="range" id="brushSize" min="30" max="220" value="80">
+  </div>
+
+  <div class="brush-preview" id="brushPreview"></div>
+
+  <div class="intro" id="intro">
+    <h1>Dirty Window</h1>
+    <p>
+      흐려진 창문을 닦아<br>
+      깨끗한 풍경을 확인해보세요.
+    </p>
+    <button class="start-btn" id="startBtn">시작하기</button>
+  </div>
+
+  <div class="clear-message" id="clearMessage">CLEAR</div>
+
+  <div class="album-result" id="albumResult">
+    <div class="photo-card">
+      <div class="photo-image"></div>
+      <div class="photo-caption">CLEAR</div>
+      <div class="photo-sub">The window is clean now.</div>
+      <button class="retry-btn" id="retryBtn">다시하기</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("dirtyCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const cursor = document.getElementById("cursor");
+    const intro = document.getElementById("intro");
+    const startBtn = document.getElementById("startBtn");
+    const guideText = document.getElementById("guideText");
+    const controlBox = document.getElementById("controlBox");
+    const progressText = document.getElementById("progressText");
+
+    const brushSizeInput = document.getElementById("brushSize");
+    const brushPreview = document.getElementById("brushPreview");
+
+    const clearMessage = document.getElementById("clearMessage");
+    const albumResult = document.getElementById("albumResult");
+    const retryBtn = document.getElementById("retryBtn");
+
+    let brushSize = Number(brushSizeInput.value);
+    let previewTimer;
+    let isStarted = false;
+    let isCleared = false;
+    let cleanCheckCount = 0;
+
+    const dirtyImage = new Image();
+    dirtyImage.src = "img/dirty.png";
+
+    let isImageLoaded = false;
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+
+      if (isImageLoaded && !isCleared) {
+        drawDirtyImage();
+      }
+    }
+
+    function drawDirtyImage() {
+      ctx.globalCompositeOperation = "source-over";
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const imgRatio = dirtyImage.width / dirtyImage.height;
+      const canvasRatio = canvas.width / canvas.height;
+
+      let drawWidth;
+      let drawHeight;
+      let offsetX;
+      let offsetY;
+
+      if (imgRatio > canvasRatio) {
+        drawHeight = canvas.height;
+        drawWidth = canvas.height * imgRatio;
+        offsetX = (canvas.width - drawWidth) / 2;
+        offsetY = 0;
+      } else {
+        drawWidth = canvas.width;
+        drawHeight = canvas.width / imgRatio;
+        offsetX = 0;
+        offsetY = (canvas.height - drawHeight) / 2;
+      }
+
+      ctx.drawImage(dirtyImage, offsetX, offsetY, drawWidth, drawHeight);
+    }
+
+    dirtyImage.onload = function() {
+      isImageLoaded = true;
+      resizeCanvas();
+    };
+
+    window.addEventListener("resize", resizeCanvas);
+
+    startBtn.addEventListener("click", function() {
+      isStarted = true;
+
+      intro.classList.add("hide");
+      guideText.classList.add("active");
+      controlBox.classList.add("active");
+      progressText.classList.add("active");
+
+      progressText.textContent = "0% CLEANED";
+    });
+
+    document.addEventListener("mousemove", function(event) {
+      const x = event.clientX;
+      const y = event.clientY;
+
+      cursor.style.left = `${x}px`;
+      cursor.style.top = `${y}px`;
+
+      if (!isStarted || isCleared) {
+        return;
+      }
+
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.beginPath();
+      ctx.arc(x, y, brushSize, 0, Math.PI * 2);
+      ctx.fill();
+
+      cleanCheckCount++;
+
+      if (cleanCheckCount % 8 === 0) {
+        checkCleanProgress();
+      }
+    });
+
+    brushSizeInput.addEventListener("input", function() {
+      brushSize = Number(brushSizeInput.value);
+
+      const previewSize = brushSize * 2;
+
+      brushPreview.style.width = `${previewSize}px`;
+      brushPreview.style.height = `${previewSize}px`;
+
+      brushPreview.classList.add("show");
+
+      clearTimeout(previewTimer);
+
+      previewTimer = setTimeout(function() {
+        brushPreview.classList.remove("show");
+      }, 700);
+    });
+
+    function checkCleanProgress() {
+      const sampleWidth = 200;
+      const sampleHeight = 120;
+
+      const tempCanvas = document.createElement("canvas");
+      const tempCtx = tempCanvas.getContext("2d");
+
+      tempCanvas.width = sampleWidth;
+      tempCanvas.height = sampleHeight;
+
+      tempCtx.drawImage(canvas, 0, 0, sampleWidth, sampleHeight);
+
+      const imageData = tempCtx.getImageData(0, 0, sampleWidth, sampleHeight);
+      const pixels = imageData.data;
+
+      let dirtyPixels = 0;
+      const totalPixels = sampleWidth * sampleHeight;
+
+      for (let i = 3; i < pixels.length; i += 4) {
+        if (pixels[i] > 20) {
+          dirtyPixels++;
+        }
+      }
+
+      const dirtyRatio = dirtyPixels / totalPixels;
+      const cleanRatio = 1 - dirtyRatio;
+
+      const cleanPercent = Math.min(Math.floor(cleanRatio * 100), 99);
+      progressText.textContent = `${cleanPercent}% CLEANED`;
+
+      if (cleanRatio > 0.995) {
+        showClearResult();
+      }
+    }
+
+    function showClearResult() {
+      isCleared = true;
+
+      ctx.globalCompositeOperation = "source-over";
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      progressText.textContent = "100% CLEANED";
+
+      guideText.classList.remove("active");
+      controlBox.classList.remove("active");
+
+      clearMessage.classList.add("show");
+
+      setTimeout(function() {
+        progressText.classList.remove("active");
+        clearMessage.classList.remove("show");
+        albumResult.classList.add("show");
+      }, 1200);
+    }
+
+    retryBtn.addEventListener("click", function() {
+      location.reload();
+    });
+
+    resizeCanvas();
+  </script>
+</body>
+</html>
